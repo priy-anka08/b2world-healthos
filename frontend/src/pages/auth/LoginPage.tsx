@@ -41,6 +41,7 @@ export default function LoginPage() {
   const [info, setInfo] = useState<string | null>(null);
   const [mfaUserId, setMfaUserId] = useState<string | null>(null);
   const [mfaToken, setMfaToken] = useState("");
+const [mfaChallenge, setMfaChallenge] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
 
@@ -51,6 +52,7 @@ export default function LoginPage() {
       const result = await login(email, password);
       if (result.mfaRequired) {
         setMfaUserId(result.userId!);
+setMfaChallenge(result.mfaChallenge!);
         setView("mfa");
       } else if (result.needsHospitalSelection) {
         setView("hospital-pick");
@@ -66,7 +68,11 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     try {
-      const result = await verifyMfa(mfaUserId!, mfaToken);
+     const result = await verifyMfa(
+  mfaUserId!,
+  mfaToken,
+  mfaChallenge
+);
       if (result.needsHospitalSelection) setView("hospital-pick");
       else navigate("/dashboard");
     } catch {

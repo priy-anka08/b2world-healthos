@@ -20,10 +20,7 @@ export async function invitePortalAccess(input: InvitePortalInput) {
   if (!role) throw Object.assign(new Error("PATIENT role not seeded"), { statusCode: 500 });
 
   const passwordHash = await hashPassword(input.temporaryPassword);
-  const user = await prisma.user.upsert({
-    where: { email: input.email },
-    update: {},
-    create: { email: input.email, firstName: patient.firstName, lastName: patient.lastName, passwordHash },
+  const user = await prisma.user.create({ data: { email: input.email, firstName: patient.firstName, lastName: patient.lastName, passwordHash },
   });
 
   await prisma.userHospital.upsert({
@@ -41,7 +38,7 @@ export async function getMyPortalData(userId: string) {
   const patient = await prisma.patient.findUnique({
     where: { userId },
     include: {
-      appointments: { orderBy: { scheduledAt: "desc" }, take: 20, include: { practitioner: { include: { user: true } } } },
+      appointments: { orderBy: { scheduledAt: "desc" }, take: 20, include: { practitioner: { include: { user: { select: { id: true, firstName: true, lastName: true } } } } } },
       encounters: {
         orderBy: { startedAt: "desc" },
         take: 10,
@@ -60,7 +57,7 @@ export async function getMyPortalData(userId: string) {
   return patient;
 }
 
-// --- Self-registration (spec §6/§30 "Register/login") ---
+// --- Self-registration (spec Â§6/Â§30 "Register/login") ---
 interface RegisterInput {
   hospitalCode: string;
   email: string;
@@ -106,10 +103,10 @@ export async function registerPatient(input: RegisterInput) {
   return { userId: user.id, patientId: patient.id, patientCode, hospitalId: hospital.id };
 }
 
-// --- Patient AI Assistant (spec §31) ---
+// --- Patient AI Assistant (spec Â§31) ---
 // Deliberately narrow: this can only ever see the CALLING patient's own
 // upcoming appointments plus a static department directory. It has no
-// access to other patients, other hospitals, or any write capability —
+// access to other patients, other hospitals, or any write capability â€”
 // unlike the staff-facing ai-copilot, which has broader (but still
 // permission-gated) operational access. It should never be positioned as
 // a diagnostic assistant.
@@ -121,7 +118,7 @@ export async function askPatientAssistant(userId: string, question: string) {
         orderBy: { scheduledAt: "asc" },
         where: { scheduledAt: { gte: new Date() } },
         take: 5,
-        include: { practitioner: { include: { user: true } } },
+        include: { practitioner: { include: { user: { select: { id: true, firstName: true, lastName: true } } } } },
       },
       hospital: { include: { departments: true } },
     },
@@ -153,7 +150,7 @@ export async function askPatientAssistant(userId: string, question: string) {
     const { data } = await axios.post(`${env.aiServiceUrl}/copilot/query`, { question, contextData });
     answer = data.answer;
   } catch {
-    answer = "The assistant is currently unavailable — please check your Appointments or My Portal pages directly.";
+    answer = "The assistant is currently unavailable â€” please check your Appointments or My Portal pages directly.";
   }
 
   await prisma.aIOutput.create({
@@ -163,11 +160,11 @@ export async function askPatientAssistant(userId: string, question: string) {
   return {
     answer,
     disclaimer:
-      "This assistant only answers administrative questions about your own appointments and hospital info — it cannot diagnose or give medical advice (spec §31).",
+      "This assistant only answers administrative questions about your own appointments and hospital info â€” it cannot diagnose or give medical advice (spec Â§31).",
   };
 }
 
-// --- Booking (spec §30) ---
+// --- Booking (spec Â§30) ---
 export async function listPractitionersForBooking(hospitalId: string) {
   return prisma.practitioner.findMany({
     where: { hospitalId },

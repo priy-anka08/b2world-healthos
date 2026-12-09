@@ -10,6 +10,15 @@ import { AppError } from "@/common/errors/error-handler";
 export const appointmentsRouter = Router();
 appointmentsRouter.use(authMiddleware, requireTenant);
 
+appointmentsRouter.use((req, res, next) => {
+  if (req.auth?.role === "PATIENT") {
+    return res.status(403).json({
+      error: "Please use the patient portal for appointments",
+    });
+  }
+  next();
+});
+
 const bookSchema = z.object({
   patientId: z.string().uuid(),
   practitionerId: z.string().uuid(),

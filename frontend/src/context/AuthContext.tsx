@@ -31,8 +31,8 @@ interface AuthContextValue {
   permissions: string[];
   isRestoring: boolean;
   hasPermission: (resource: string) => boolean;
-  login: (email: string, password: string) => Promise<{ needsHospitalSelection: boolean; mfaRequired?: boolean; userId?: string }>;
-  verifyMfa: (userId: string, token: string) => Promise<{ needsHospitalSelection: boolean }>;
+  login: (email: string, password: string) => Promise<{ needsHospitalSelection: boolean; mfaRequired?: boolean; userId?: string; mfaChallenge?: string }>;
+verifyMfa: (userId: string, token: string, mfaChallenge: string) => Promise<{ needsHospitalSelection: boolean }>;
   selectHospital: (hospitalId: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<{ needsHospitalSelection: boolean }>;
   logout: () => void;
@@ -93,16 +93,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { needsHospitalSelection: false };
   }
 
-  async function login(email: string, password: string) {
+    async function login(email: string, password: string) {
     const { data } = await api.post("/auth/login", { email, password });
+
     if (data.mfaRequired) {
-      return { needsHospitalSelection: false, mfaRequired: true, userId: data.userId };
+      return {
+        needsHospitalSelection: false,
+        mfaRequired: true,
+        userId: data.userId,
+        mfaChallenge: data.mfaChallenge,
+      };
     }
+
     return applyLoginResult(data);
   }
 
-  async function verifyMfa(userId: string, token: string) {
-    const { data } = await api.post("/auth/mfa/verify-login", { userId, token });
+  async function verifyMfa(
+    userId: string,
+    token: string,
+    mfaChallenge: string
+  ) {
+    const { data } = await api.post("/auth/mfa/verify-login", {
+      userId,
+      token,
+      mfaChallenge,
+    });
+
     return applyLoginResult(data);
   }
 

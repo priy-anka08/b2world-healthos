@@ -64,10 +64,7 @@ usersRouter.post("/", requirePermission("users", "create"), async (req, res, nex
     if (!role) return res.status(400).json({ error: "Unknown role" });
 
     const passwordHash = await hashPassword(body.temporaryPassword);
-    const user = await prisma.user.upsert({
-      where: { email: body.email },
-      update: {},
-      create: { email: body.email, firstName: body.firstName, lastName: body.lastName, passwordHash },
+    const user = await prisma.user.create({ data: { email: body.email, firstName: body.firstName, lastName: body.lastName, passwordHash },
     });
 
     await prisma.userHospital.create({
@@ -98,8 +95,36 @@ usersRouter.post("/:id/reset-password", requirePermission("users", "create"), as
     });
     if (!membership) return res.status(404).json({ error: "User not found in this hospital" });
 
+    const target = await prisma.user.findUnique({
+      where: { id: req.params.id },
+      select: {
+        isSuperAdmin: true,
+        hospitalRoles: {
+          select: { hospitalId: true },
+        },
+      },
+    });
+
+    if (
+      !target ||
+      target.isSuperAdmin ||
+      target.hospitalRoles.some(
+        (m) => m.hospitalId !== req.tenantHospitalId
+      )
+    ) {
+      return res.status(403).json({
+        error: "This account requires platform administrator management",
+      });
+    }
+
     const passwordHash = await hashPassword(newPassword);
-    await prisma.user.update({ where: { id: req.params.id }, data: { passwordHash } });
+    await prisma.user.update({
+  where: { id: req.params.id },
+  data: {
+    passwordHash,
+    sessionVersion: { increment: 1 },
+  },
+});
 
     await writeAuditLog({
       hospitalId: req.tenantHospitalId,
@@ -124,25 +149,39 @@ usersRouter.patch("/:id/status", requirePermission("users", "create"), async (re
     });
     if (!membership) return res.status(404).json({ error: "User not found in this hospital" });
 
+    const target = await prisma.user.findUnique({
+      where: { id: req.params.id },
+      select: {
+        isSuperAdmin: true,
+        hospitalRoles: {
+          select: { hospitalId: true },
+        },
+      },
+    });
+
+    if (
+      !target ||
+      target.isSuperAdmin ||
+      target.hospitalRoles.some(
+        (m) => m.hospitalId !== req.tenantHospitalId
+      )
+    ) {
+      return res.status(403).json({
+        error: "This account requires platform administrator management",
+      });
+    }
+
     if (req.params.id === req.auth!.userId && status === "INACTIVE") {
       return res.status(400).json({ error: "You cannot deactivate your own account" });
     }
 
-    await prisma.user.update({ where: { id: req.params.id }, data: { status } });
-
-    if (status === "INACTIVE") {
-      const { createClient } = await import("redis");
-      const redis = createClient({ url: process.env.REDIS_URL ?? "redis://localhost:6379" });
-      await redis.connect();
-      await redis.set(`session:revoked:${req.params.id}`, "1", { EX: 8 * 60 * 60 });
-      await redis.disconnect();
-    } else {
-      const { createClient } = await import("redis");
-      const redis = createClient({ url: process.env.REDIS_URL ?? "redis://localhost:6379" });
-      await redis.connect();
-      await redis.del(`session:revoked:${req.params.id}`);
-      await redis.disconnect();
-    }
+      await prisma.user.update({
+      where: { id: req.params.id },
+      data: {
+        status,
+        sessionVersion: { increment: 1 },
+      },
+    });
 
     await writeAuditLog({
       hospitalId: req.tenantHospitalId,

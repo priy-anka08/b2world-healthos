@@ -47,14 +47,19 @@ authRouter.post("/login", authBruteForceLimiter, async (req, res, next) => {
 
 const mfaVerifyLoginSchema = z.object({
   userId: z.string().uuid(),
-  token: z.string().length(6),
+  token: z.string().regex(/^\d{6}$/),
   hospitalId: z.string().uuid().optional(),
+  mfaChallenge: z.string().min(1).max(4096),
 });
-
 authRouter.post("/mfa/verify-login", authBruteForceLimiter, async (req, res, next) => {
   try {
     const body = mfaVerifyLoginSchema.parse(req.body);
-    const result = await verifyMfaAndLogin(body.userId, body.token, body.hospitalId);
+const result = await verifyMfaAndLogin(
+  body.userId,
+  body.token,
+  body.hospitalId,
+  body.mfaChallenge
+);
     await writeAuditLog({ userId: result.user?.id, hospitalId: body.hospitalId, action: "auth.mfa_login", ipAddress: req.ip });
     res.json(result);
   } catch (err) {
@@ -107,9 +112,10 @@ authRouter.post("/select-hospital", authMiddleware, async (req, res, next) => {
     if (!membership) return res.status(403).json({ error: "No access to this hospital" });
 
     const token = jwt.sign(
-      {
-        userId: req.auth!.userId,
-        isSuperAdmin: req.auth!.isSuperAdmin,
+  {
+    userId: req.auth!.userId,
+    sessionVersion: req.auth!.sessionVersion,
+    isSuperAdmin: req.auth!.isSuperAdmin,
         hospitalId,
         organizationId: req.auth!.organizationId,
         role: membership.role.name,

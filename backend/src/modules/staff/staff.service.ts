@@ -29,10 +29,7 @@ export async function createStaff(input: CreateStaffInput) {
 
   const passwordHash = await hashPassword(input.temporaryPassword);
 
-  const user = await prisma.user.upsert({
-    where: { email: input.email },
-    update: {},
-    create: { email: input.email, firstName: input.firstName, lastName: input.lastName, passwordHash },
+  const user = await prisma.user.create({ data: { email: input.email, firstName: input.firstName, lastName: input.lastName, passwordHash },
   });
 
   await prisma.userHospital.upsert({
@@ -50,7 +47,7 @@ export async function createStaff(input: CreateStaffInput) {
       jobTitle: input.jobTitle,
       departmentId: input.departmentId,
     },
-    include: { user: true, department: true },
+    include: { user: { select: { id: true, firstName: true, lastName: true, email: true, status: true } }, department: true },
   });
 }
 

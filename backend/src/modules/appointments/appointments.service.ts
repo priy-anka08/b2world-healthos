@@ -24,10 +24,40 @@ export function withinAvailability(availability: unknown, scheduledAt: Date): bo
 }
 
 // Books normally when the slot is free and within the doctor's configured
-// availability (spec §7). If either check fails, this does NOT hard-reject
-// — it creates a WAITLISTED appointment instead (spec §7 "waiting list"),
+// availability (spec Â§7). If either check fails, this does NOT hard-reject
+// â€” it creates a WAITLISTED appointment instead (spec Â§7 "waiting list"),
 // which staff can confirm later via PATCH /appointments/:id/confirm.
 export async function bookAppointment(input: BookInput) {
+  const patient = await prisma.patient.findFirst({
+    where: { id: input.patientId, hospitalId: input.hospitalId },
+    select: { id: true },
+  });
+
+  const doctor = await prisma.practitioner.findFirst({
+    where: { id: input.practitionerId, hospitalId: input.hospitalId },
+    select: { id: true },
+  });
+
+  if (!patient || !doctor) {
+    throw Object.assign(
+      new Error("Patient or practitioner not found in this hospital"),
+      { statusCode: 404 }
+    );
+  }
+
+  if (input.departmentId) {
+    const department = await prisma.department.findFirst({
+      where: { id: input.departmentId, hospitalId: input.hospitalId },
+      select: { id: true },
+    });
+
+    if (!department) {
+      throw Object.assign(
+        new Error("Department not found in this hospital"),
+        { statusCode: 404 }
+      );
+    }
+  }
   const [conflict, practitioner] = await Promise.all([
     prisma.appointment.findFirst({
       where: { practitionerId: input.practitionerId, status: { in: ["REQUESTED", "CONFIRMED", "CHECKED_IN"] }, scheduledAt: input.scheduledAt },
@@ -60,16 +90,16 @@ export async function confirmWaitlisted(hospitalId: string, appointmentId: strin
   const conflict = await prisma.appointment.findFirst({
     where: { practitionerId: appt.practitionerId, status: { in: ["REQUESTED", "CONFIRMED", "CHECKED_IN"] }, scheduledAt: appt.scheduledAt, id: { not: appt.id } },
   });
-  if (conflict) throw Object.assign(new Error("That slot is now taken — reschedule instead"), { statusCode: 409 });
+  if (conflict) throw Object.assign(new Error("That slot is now taken â€” reschedule instead"), { statusCode: 409 });
 
   return prisma.appointment.update({ where: { id: appt.id }, data: { status: "CONFIRMED" } });
 }
 
 /**
- * Smart queue estimate (spec §8). Deliberately simple and explainable for
+ * Smart queue estimate (spec Â§8). Deliberately simple and explainable for
  * the MVP: average of the practitioner's last N completed appointment
  * durations today, multiplied by patients still ahead in the queue.
- * MUST be presented to the user as an estimate, never a guarantee — see
+ * MUST be presented to the user as an estimate, never a guarantee â€” see
  * the frontend copy in pages/appointments/QueueStatus.tsx.
  */
 export async function estimateWaitMinutes(hospitalId: string, practitionerId: string, patientAppointmentId: string) {
@@ -135,13 +165,13 @@ export async function listAppointments(hospitalId: string, opts: { date?: Date; 
           }
         : {}),
     },
-    include: { patient: true, practitioner: { include: { user: true } } },
+    include: { patient: true, practitioner: { include: { user: { select: { id: true, firstName: true, lastName: true } } } } },
     orderBy: { scheduledAt: "asc" },
   });
 }
 
 /**
- * No-show risk (spec §14) — MVP version.
+ * No-show risk (spec Â§14) â€” MVP version.
  *
  * This is a transparent, rule-based heuristic, NOT a trained model. It is
  * deliberately simple and explainable rather than routed through the AI
@@ -152,8 +182,8 @@ export async function listAppointments(hospitalId: string, opts: { date?: Date; 
  *
  * Signal used: this patient's own historical no-show rate at this
  * hospital. New patients with no history get a neutral baseline score.
- * Always returned with `isEstimate: true` and a disclaimer — this must
- * never be presented as a certainty, per spec §38 (AI outputs are
+ * Always returned with `isEstimate: true` and a disclaimer â€” this must
+ * never be presented as a certainty, per spec Â§38 (AI outputs are
  * advisory, not authoritative).
  */
 export async function estimateNoShowRisk(hospitalId: string, appointmentId: string) {

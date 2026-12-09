@@ -25,10 +25,7 @@ export async function createPractitioner(input: CreatePractitionerInput) {
 
   const passwordHash = await hashPassword(input.temporaryPassword);
 
-  const user = await prisma.user.upsert({
-    where: { email: input.email },
-    update: {},
-    create: {
+  const user = await prisma.user.create({ data: {
       email: input.email,
       firstName: input.firstName,
       lastName: input.lastName,
@@ -51,7 +48,7 @@ export async function createPractitioner(input: CreatePractitionerInput) {
       specialization: input.specialization,
       licenseNumber: input.licenseNumber,
     },
-    include: { user: true },
+    include: { user: { select: { id: true, firstName: true, lastName: true, email: true, status: true } } },
   });
 }
 
