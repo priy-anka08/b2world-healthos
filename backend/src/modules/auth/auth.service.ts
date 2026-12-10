@@ -1,3 +1,4 @@
+import axios from "axios";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
@@ -251,50 +252,92 @@ function fingerprint(passwordHash: string): string {
   return crypto.createHash("sha256").update(passwordHash).digest("hex").slice(0, 16);
 }
 
+function emailResetConfigured(): boolean {
+  return Boolean(
+    process.env.BREVO_API_KEY &&
+    process.env.BREVO_SENDER_EMAIL &&
+    process.env.FRONTEND_URL
+  );
+}
+
 export async function requestPasswordReset(email: string) {
-  if (env.nodeEnv !== "development" ||
-      process.env.ALLOW_DEV_PASSWORD_RESET !== "true") {
-    throw new AppError(
-      503,
-      "Self-service password reset is currently unavailable. Please contact your administrator."
-    );
+  if (!emailResetConfigured()) {
+    throw new AppError(503, "Password recovery is currently unavailable.");
   }
+
+  const response = {
+    message: "If an active account exists, a password reset link will be sent."
+  };
+
   const user = await prisma.user.findUnique({ where: { email } });
 
-  // Always the same response shape whether or not the email exists â€”
-  // never let this endpoint be used to enumerate registered emails.
   if (!user || user.status !== "ACTIVE") {
-    return { message: "If that email exists, a reset link has been generated." };
+    return response;
   }
 
   const resetToken = jwt.sign(
-    { userId: user.id, purpose: RESET_PURPOSE, pwFingerprint: fingerprint(user.passwordHash) },
+    {
+      userId: user.id,
+      purpose: RESET_PURPOSE,
+      pwFingerprint: fingerprint(user.passwordHash),
+      sessionVersion: user.sessionVersion
+    },
     env.jwtSecret,
-    { expiresIn: "15m" }
+    { expiresIn: "15m", algorithm: "HS256" }
   );
 
-  // MVP note: no email service is wired up yet (spec flags this as a
-  // production-hosting concern, not a build blocker â€” Â§39/Â§41). In
-  // production this token would be emailed as a link, never returned
-  // in the API response.
-  return {
-    message: "If that email exists, a reset link has been generated.",
-    devModeResetToken: resetToken,
-    devModeNote: "No email service is configured â€” returning the token directly for local testing only. Never do this in production.",
-  };
+  const resetUrl = new URL("/login", process.env.FRONTEND_URL!);
+
+  if (env.nodeEnv === "production" && resetUrl.protocol !== "https:") {
+    throw new AppError(503, "Password recovery is currently unavailable.");
+  }
+
+  resetUrl.hash = new URLSearchParams({
+    resetToken
+  }).toString();
+
+  try {
+    await axios.post(
+      "https://api.brevo.com/v3/smtp/email",
+      {
+        sender: {
+          name: process.env.BREVO_SENDER_NAME || "B2World HealthOS",
+          email: process.env.BREVO_SENDER_EMAIL
+        },
+        to: [{ email: user.email }],
+        subject: "Reset your HealthOS password",
+        textContent:
+          "Reset your HealthOS password using this link: " +
+          resetUrl.toString() +
+          "\nThis link expires in 15 minutes. " +
+          "If you did not request this, ignore this email."
+      },
+      {
+        headers: {
+          "api-key": process.env.BREVO_API_KEY,
+          "Content-Type": "application/json"
+        },
+        timeout: 15000
+      }
+    );
+  } catch {
+    // Do not log credentials, recipient details or reset tokens.
+    console.error("Password recovery email delivery failed");
+  }
+
+  return response;
 }
 
 export async function resetPassword(resetToken: string, newPassword: string) {
-  if (env.nodeEnv !== "development" ||
-      process.env.ALLOW_DEV_PASSWORD_RESET !== "true") {
+  if (!emailResetConfigured()) {
     throw new AppError(
       503,
       "Self-service password reset is currently unavailable."
     );
   }
-  let payload: { userId: string; purpose: string; pwFingerprint: string };
+  let payload: { userId: string; purpose: string; pwFingerprint: string; sessionVersion: number };
   try {
-    payload = jwt.verify(resetToken, env.jwtSecret) as never;
+    payload = jwt.verify(resetToken, env.jwtSecret, { algorithms: ["HS256"] }) as never;
   } catch {
     throw new AppError(401, "Reset link is invalid or has expired");
   }
@@ -303,7 +346,11 @@ export async function resetPassword(resetToken: string, newPassword: string) {
   const user = await prisma.user.findUnique({ where: { id: payload.userId } });
   if (!user) throw new AppError(401, "Reset link is invalid or has expired");
 
-  if (fingerprint(user.passwordHash) !== payload.pwFingerprint) {
+  if (
+    user.status !== "ACTIVE" ||
+    user.sessionVersion !== payload.sessionVersion ||
+    fingerprint(user.passwordHash) !== payload.pwFingerprint
+  ) {
     throw new AppError(401, "Reset link is invalid or has expired");
   }
 

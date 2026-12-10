@@ -176,7 +176,10 @@ authRouter.post("/forgot-password", authBruteForceLimiter, async (req, res, next
 
 const resetPasswordBodySchema = z.object({
   resetToken: z.string().min(1),
-  newPassword: z.string().min(8),
+  newPassword: z.string().min(8).refine(
+    (value) => Buffer.byteLength(value, "utf8") <= 72,
+    "Password must not exceed 72 bytes"
+  ),
 });
 
 authRouter.post("/reset-password", authBruteForceLimiter, async (req, res, next) => {

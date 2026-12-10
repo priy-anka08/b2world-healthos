@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/api/client";
@@ -34,7 +34,10 @@ type View = "login" | "mfa" | "hospital-pick" | "forgot" | "reset";
 export default function LoginPage() {
   const { login, hospitals, selectHospital, verifyMfa } = useAuth();
   const navigate = useNavigate();
-  const [view, setView] = useState<View>("login");
+  const [view, setView] = useState<View>(
+    new URLSearchParams(window.location.hash.slice(1)).has("resetToken")
+      ? "reset" : "login"
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +45,17 @@ export default function LoginPage() {
   const [mfaUserId, setMfaUserId] = useState<string | null>(null);
   const [mfaToken, setMfaToken] = useState("");
 const [mfaChallenge, setMfaChallenge] = useState("");
-  const [resetToken, setResetToken] = useState("");
+  const [resetToken, setResetToken] = useState(
+    () => new URLSearchParams(window.location.hash.slice(1)).get("resetToken") || ""
+  );
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.hash.slice(1)).has("resetToken")) {
+      window.history.replaceState(
+        window.history.state, "", window.location.pathname + window.location.search
+      );
+    }
+  }, []);
   const [newPassword, setNewPassword] = useState("");
 
   async function handleSubmit(e: FormEvent) {
@@ -92,11 +105,6 @@ setMfaChallenge(result.mfaChallenge!);
     try {
       const { data } = await api.post("/auth/forgot-password", { email });
       setInfo(data.message);
-      if (data.devModeResetToken) {
-        setResetToken(data.devModeResetToken);
-        setInfo(`${data.message} (${data.devModeNote})`);
-        setView("reset");
-      }
     } catch {
       setError("Something went wrong. Try again.");
     }
@@ -107,6 +115,10 @@ setMfaChallenge(result.mfaChallenge!);
     setError(null);
     setInfo(null);
     try {
+      if (new TextEncoder().encode(newPassword).length > 72) {
+        setError("Password must not exceed 72 bytes.");
+        return;
+      }
       await api.post("/auth/reset-password", { resetToken, newPassword });
       setInfo("Password reset. You can sign in now.");
       setPassword("");
@@ -184,22 +196,15 @@ setMfaChallenge(result.mfaChallenge!);
         <form onSubmit={handleResetSubmit} className="w-full max-w-sm card p-8 space-y-4">
           <div>
             <h1 className="text-xl font-bold text-ink-900">Set a new password</h1>
-            <p className="text-sm text-ink-500">Paste your reset token and choose a new password.</p>
+            <p className="text-sm text-ink-500">Choose a new password for your account.</p>
           </div>
           {error && <div className="text-sm text-rose-600 bg-rose-50 rounded-lg px-3 py-2">{error}</div>}
           {info && <div className="text-xs text-teal-700 bg-teal-50 rounded-lg px-3 py-2 break-all">{info}</div>}
-          <textarea
-            required
-            placeholder="Reset token"
-            className="input text-xs"
-            rows={3}
-            value={resetToken}
-            onChange={(e) => setResetToken(e.target.value)}
-          />
           <input
             type="password"
             required
             minLength={8}
+            maxLength={72}
             placeholder="New password"
             className="input"
             value={newPassword}
