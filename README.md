@@ -1,77 +1,101 @@
-# B2World HealthOS
+﻿# B2World HealthOS
 
-AI-powered, multi-tenant hospital operations & intelligence platform.
-Built against a 24-page project spec (6 build phases, 44 numbered
-requirements) for B2World (BTOW Pvt. Ltd.).
+AI-enabled multi-tenant hospital management and workforce operations platform developed for B2World (BTOW Pvt. Ltd.).
 
-**Status: ~85-90% complete.** Core hospital management, RBAC/multi-tenancy,
-all major clinical/operational modules, billing, reporting, notifications,
-patient portal, FHIR-lite, MFA, and the full self-hosted AI layer (OCR,
-RAG, Copilot, predictions, voice, multi-agent orchestrator) are built and
-tested. Remaining work is polish: broader UI coverage on a few pages,
-production deployment, and a security/error-handling pass — see
-[`docs/ROADMAP.md`](docs/ROADMAP.md).
+## Live Demo
 
-## Stack
+- Frontend: https://b2world-healthos.vercel.app
+- Backend: https://b2world-healthos-backend.onrender.com
+- API Documentation: https://b2world-healthos-backend.onrender.com/api/docs
+- Health Check: https://b2world-healthos-backend.onrender.com/health
 
-| Layer          | Choice                                                                          |
-|----------------|----------------------------------------------------------------------------------|
-| Backend        | Node.js + TypeScript + Express + Prisma                                          |
-| Database       | PostgreSQL + pgvector extension                                                  |
-| Cache/queue    | Redis                                                                             |
-| Frontend       | React + TypeScript + Vite + Tailwind + React Query                               |
-| AI service     | Python + FastAPI, self-hosted via Ollama (no paid LLM API required — spec §39)   |
-| OCR            | PaddleOCR                                                                         |
-| Speech         | faster-whisper                                                                   |
-| Auth           | JWT (hospital-scoped tokens), RBAC via DB-defined permissions, TOTP MFA           |
-| API docs       | OpenAPI/Swagger at `/api/docs`                                                    |
-| Tests          | Vitest (backend)                                                                  |
+## Technology Stack
 
-## What's built
+- Frontend: React, TypeScript, Vite, Tailwind CSS
+- Backend: Node.js, Express, TypeScript, Prisma
+- Database: PostgreSQL, Neon, pgvector
+- Redis: Upstash
+- AI Service: Python, FastAPI, Ollama
+- OCR: PaddleOCR
+- Speech Recognition: faster-whisper
+- Authentication: JWT, RBAC, TOTP MFA
+- Deployment: Render, Vercel
+- Testing: Vitest
+- Containerization: Docker Compose
 
-**Core:** Auth (login, MFA, self-service password reset, session revocation),
-multi-tenancy, RBAC, hospital onboarding, audit logging, patients (with
-duplicate detection), practitioners/staff, appointments, departments.
+## Implemented Modules
 
-**Operations:** Beds/wards/rooms, pharmacy, general inventory (batch +
-expiry tracking), suppliers/purchase orders, billing (invoices, payments,
-refunds), laboratory (orders → results → review), assets (with predictive
-maintenance risk scoring).
+- Multi-tenant hospital and organization management
+- Super Admin and Hospital Admin dashboards
+- Role-based access control
+- Patient registration and management
+- Practitioner and staff management
+- Appointment scheduling and waitlists
+- Clinical encounters and documentation
+- Prescriptions and pharmacy
+- Inventory and supplier management
+- Laboratory management
+- Bed, ward and room management
+- Billing, payments and refunds
+- Asset management
+- Notifications and audit logs
+- Analytics and reporting
+- Patient self-service portal
+- FHIR-lite integration
+- MFA and session revocation
 
-**AI (self-hosted, Ollama + PaddleOCR + faster-whisper):**
-- Documentation assistant, clinical summarization, hospital RAG assistant
-- Document OCR pipeline (classification + field extraction + human verification)
-- Voice assistant (transcription → read-only Copilot query)
-- HealthOS Copilot (natural-language ops questions)
-- Multi-agent orchestrator (Operations/Finance/Inventory agents)
-- Predictive analytics: bed occupancy, inventory reorder/anomaly, revenue
-  analytics/anomaly, lab turnaround, appointment no-show risk, equipment
-  maintenance risk
+## AI Components
 
-**Governance & compliance building blocks:** every AI call is logged via
-`AIRequest`/`AIOutput` with a human-approval flag; patient consent tracking;
-patient data export; FHIR-shaped resource mapping; subscription seat-limit
-enforcement.
+Source implementations are available for:
 
-**Not yet built:** white-label theming, real email delivery (password
-reset currently returns the token directly in dev mode), production
-deployment.
+- HealthOS AI Copilot
+- Clinical summarization
+- Documentation assistant
+- RAG assistant
+- OCR pipeline
+- Voice assistant
+- Multi-agent orchestration
+- Predictive analytics
 
-## Quick start (Docker)
+The local FastAPI service health endpoint has been verified.
+Ollama models are available locally, but current model inference
+and end-to-end AI workflows require further verification.
+Cloud AI deployment remains pending.
 
-```powershell
-cp .env.example .env
-# edit .env — at minimum set a real JWT_SECRET
+## Security
 
-docker compose up -d --build backend ai-service frontend
-docker compose exec backend npm run seed
-docker compose exec ollama ollama pull llama3.1:8b
-docker compose exec backend npm run test
-```
+- Hospital-scoped authentication
+- Database-backed session validation
+- Role-based permissions
+- Session revocation
+- MFA login challenges
+- Appointment tenant validation
+- Restricted patient portal access
+- Audit logging
 
-Then open:
-- Frontend: http://localhost:5173
-- API docs: http://localhost:4000/api/docs
-- AI service health: http://localhost:8000/health
+Production self-service password recovery is disabled
+until secure email delivery is configured.
 
-**Demo login:**
+## Testing and Deployment Status
+
+- Backend build: Passed
+- Automated backend tests: 38/38 passed
+- Database migrations: 4 applied
+- Backend cloud deployment: Live
+- Frontend cloud deployment: Live
+- Local AI service health: Verified
+- AI cloud deployment: Pending
+- Final post-deployment verification: Pending
+
+This deployment is intended for demonstration using synthetic
+data only. It is not certified for production clinical use.
+
+## Local Development
+
+Refer to DEPLOYMENT.md and docs/ARCHITECTURE.md.
+
+## Developer
+
+Priyanka Gupta
+AI/ML Engineer Intern
+B2World (BTOW Pvt. Ltd.)
